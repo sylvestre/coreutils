@@ -8,6 +8,7 @@
 use clap::{Arg, ArgAction, ArgMatches, Command, builder::PossibleValue};
 use glob::{Pattern, PatternError};
 use rustc_hash::FxHashSet;
+use serde_json::json;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirEntry, File, Metadata};
@@ -77,6 +78,7 @@ mod options {
     pub const FILES0_FROM: &str = "files0-from";
     pub const VERBOSE: &str = "verbose";
     pub const FILE: &str = "FILE";
+    pub const JSON: &str = "json";
 }
 
 struct TraversalOptions {
@@ -92,6 +94,7 @@ struct TraversalOptions {
 
 struct StatPrinter {
     total: bool,
+    json: bool,
     inodes: bool,
     max_depth: Option<usize>,
     threshold: Option<Threshold>,
@@ -947,6 +950,7 @@ impl StatPrinter {
         // Total time starts at 1970-01-01 and moves forward only.
         let track_total_time = self.total && self.time.is_some();
         let mut grand_time = SystemTime::UNIX_EPOCH;
+        let mut json_entries: Vec<serde_json::Value> = Vec::new();
         while let Ok(received) = rx.recv() {
             match received {
                 Ok(stat_info) => {
@@ -967,14 +971,27 @@ impl StatPrinter {
                             .is_none_or(|max_depth| stat_info.depth <= max_depth)
                         && (!self.summarize || stat_info.depth == 0)
                     {
-                        self.print_stat(&stat_info.stat, size)?;
+                        if self.json {
+                            let st = &stat_info.stat;
+                            json_entries.push(json!({
+                                "path": st.path.to_string_lossy(),
+                                "size": size,
+                                "blocks": st.blocks,
+                                "inodes": st.inodes,
+                                "depth": stat_info.depth,
+                            }));
+                        } else {
+                            self.print_stat(&stat_info.stat, size)?;
+                        }
                     }
                 }
                 Err(e) => show!(e),
             }
         }
 
-        if self.total {
+        if self.json {
+            println!("{}", serde_json::Value::Array(json_entries));
+        } else if self.total {
             let time = track_total_time.then_some(grand_time);
             self.write_size_and_time(grand_total, time)?;
             write!(stdout(), "{}{}", self.total_text, self.line_ending)?;
@@ -1258,6 +1275,7 @@ pub fn uumain(args: impl uucore::Args) -> UResult<()> {
         line_ending: LineEnding::from_zero_flag(matches.get_flag(options::NULL)),
         separate_dirs: matches.get_flag(options::SEPARATE_DIRS),
         total_text: translate!("du-total"),
+        json: matches.get_flag(options::JSON),
     };
 
     if stat_printer.inodes
@@ -1453,6 +1471,12 @@ pub fn uu_app() -> Command {
         .override_usage(format_usage(&translate!("du-usage")))
         .infer_long_args(true)
         .disable_help_flag(true)
+        .arg(
+            Arg::new(options::JSON)
+                .long(options::JSON)
+                .help("Output in JSON format")
+                .action(ArgAction::SetTrue),
+        )
         .arg(
             Arg::new(options::HELP)
                 .long(options::HELP)
