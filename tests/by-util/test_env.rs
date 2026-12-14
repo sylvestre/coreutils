@@ -2311,7 +2311,7 @@ fn test_env_french() {
     uutests::skip_if_locale_unavailable!("fr_FR");
     new_ucmd!()
         .arg("--verbo")
-        .env("LANG", "fr_FR")
+        .env("LC_ALL", "fr_FR")
         .fails()
         .stderr_contains("erreur : argument inattendu");
 }
