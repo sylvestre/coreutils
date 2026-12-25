@@ -333,14 +333,13 @@ fn test_json_non_utf8_name() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
 
-    // JSON is UTF-8, so the invalid byte is printed as U+FFFD
     let name = OsStr::from_bytes(b"A\xff");
     new_ucmd!()
         .env(name, "1")
         .arg("--output-format=json")
         .arg(name)
         .succeeds()
-        .stdout_only("[{\"name\":\"A\u{fffd}\",\"value\":\"1\"}]\n");
+        .stdout_only("[{\"name\":\"A\u{fffd}\",\"name_bytes\":\"41ff\",\"value\":\"1\"}]\n");
 }
 #[cfg(target_os = "linux")]
 #[test]

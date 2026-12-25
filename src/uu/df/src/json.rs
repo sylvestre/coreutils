@@ -7,7 +7,7 @@
 
 //! `--output-format=json`: the rows of the table, keyed like jc's `df` parser.
 
-use uucore::json::Value;
+use uucore::json::{Map, Value};
 use uucore::translate;
 
 use crate::Options;
@@ -40,22 +40,25 @@ pub(crate) fn to_json(filesystems: Vec<Filesystem>, options: &Options) -> Value 
 
 fn record(row: &Row, options: &Options) -> Value {
     let percentage = |fraction: Option<f64>| fraction.map(|x| (100.0 * x).ceil() as u64);
-    let fields = options.columns.iter().map(|column| match column {
-        Column::Source => ("filesystem", Value::from(&row.fs_device)),
-        Column::Size => ("size", Value::from(row.bytes)),
-        Column::Used => ("used", Value::from(row.bytes_used)),
-        Column::Avail => ("available", Value::from(row.bytes_avail)),
-        Column::Pcent => ("use_percent", Value::from(percentage(row.bytes_usage))),
-        Column::Target => ("mounted_on", Value::from(row.fs_mount.to_string_lossy())),
-        Column::Itotal => ("inodes", Value::from(row.inodes)),
-        Column::Iused => ("iused", Value::from(row.inodes_used)),
-        Column::Iavail => ("ifree", Value::from(row.inodes_free)),
-        Column::Ipcent => ("iused_percent", Value::from(percentage(row.inodes_usage))),
-        Column::File => (
-            "file",
-            Value::from(row.file.as_ref().map(|f| f.to_string_lossy())),
-        ),
-        Column::Fstype => ("type", Value::from(&row.fs_type)),
-    });
-    Value::Object(fields.collect())
+    let mut record = Map::new();
+    for column in &options.columns {
+        match column {
+            Column::Source => record.insert("filesystem", &row.fs_device),
+            Column::Size => record.insert("size", row.bytes),
+            Column::Used => record.insert("used", row.bytes_used),
+            Column::Avail => record.insert("available", row.bytes_avail),
+            Column::Pcent => record.insert("use_percent", percentage(row.bytes_usage)),
+            Column::Target => record.insert_os("mounted_on", &row.fs_mount),
+            Column::Itotal => record.insert("inodes", row.inodes),
+            Column::Iused => record.insert("iused", row.inodes_used),
+            Column::Iavail => record.insert("ifree", row.inodes_free),
+            Column::Ipcent => record.insert("iused_percent", percentage(row.inodes_usage)),
+            Column::File => match &row.file {
+                Some(file) => record.insert_os("file", file),
+                None => record.insert("file", Value::Null),
+            },
+            Column::Fstype => record.insert("type", &row.fs_type),
+        }
+    }
+    Value::Object(record)
 }

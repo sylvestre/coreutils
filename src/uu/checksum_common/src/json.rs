@@ -15,7 +15,7 @@ use uucore::checksum::compute::DigestFormat;
 use uucore::checksum::{ReadingMode, SizedAlgoKind, digest_reader};
 use uucore::display::Quotable;
 use uucore::error::{FromIo, UResult};
-use uucore::json::{Value, print_json};
+use uucore::json::{Map, Value, print_json};
 use uucore::show;
 use uucore::sum::DigestOutput;
 
@@ -59,7 +59,6 @@ fn record(
     sum: &DigestOutput,
     size: u64,
 ) -> UResult<Value> {
-    let filename = filename.to_string_lossy();
     let legacy_sum = match sum {
         DigestOutput::Crc(sum) => Some(u64::from(*sum)),
         DigestOutput::U16(sum) => Some(u64::from(*sum)),
@@ -72,18 +71,18 @@ fn record(
             }
             _ => size,
         };
-        return Ok(Value::object([
-            ("filename", Value::from(filename)),
-            ("checksum", Value::from(checksum)),
-            ("blocks", Value::from(blocks)),
-        ]));
+        let mut record = Map::new();
+        record.insert_os("filename", filename);
+        record.insert("checksum", checksum);
+        record.insert("blocks", blocks);
+        return Ok(Value::Object(record));
     }
     let hash = match digest_format {
         DigestFormat::Hexadecimal => sum.to_hex()?,
         DigestFormat::Base64 => sum.to_base64()?,
     };
-    Ok(Value::object([
-        ("filename", Value::from(filename)),
-        ("hash", Value::from(hash)),
-    ]))
+    let mut record = Map::new();
+    record.insert_os("filename", filename);
+    record.insert("hash", hash);
+    Ok(Value::Object(record))
 }

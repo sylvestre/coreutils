@@ -1354,6 +1354,8 @@ impl Stater {
     }
 
     fn do_stat(&self, file: &OsStr, stdin_is_fifo: bool) -> UResult<i32> {
+        #[cfg(feature = "json")]
+        let name = file;
         let display_name = file.to_string_lossy();
         let quoted_name = || quote_file_name(file, QuotingStyle::SHELL_ESCAPE_ALWAYS);
         let file = if cfg!(unix) && display_name == "-" {
@@ -1402,7 +1404,7 @@ impl Stater {
                     if let Some(records) = &self.json_records {
                         records
                             .borrow_mut()
-                            .push(json::file_record(&display_name, &file, &meta));
+                            .push(json::file_record(name, &file, &meta));
                         return Ok(0);
                     }
                     let file_type = meta.file_type();

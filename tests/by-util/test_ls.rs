@@ -9106,3 +9106,17 @@ fn test_ls_output_format_text(#[case] args: &[&str], #[case] plain: &str) {
     let expected = scene.ucmd().arg(plain).succeeds().stdout_move_str();
     scene.ucmd().args(args).succeeds().stdout_only(expected);
 }
+
+#[cfg(all(feature = "json", feature = "test_risky_names"))]
+#[uutests::wasi_ignore(NonUtf8ArgsUnsupported)]
+#[test]
+fn test_json_non_utf8_name() {
+    let (at, mut ucmd) = at_and_ucmd!();
+    at.touch(uucore::os_str_from_bytes(b"a\xff").unwrap());
+    ucmd.arg("--output-format=json")
+        .succeeds()
+        .stdout_only(format!(
+            "[{{\"filename\":\"a{}\",\"filename_bytes\":\"61ff\"}}]\n",
+            char::REPLACEMENT_CHARACTER
+        ));
+}

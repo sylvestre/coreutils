@@ -29,7 +29,7 @@ pub(crate) fn record(settings: &Settings, counts: &WordCount, name: Option<&OsSt
     ];
     let mut record = Map::new();
     if let Some(name) = name {
-        record.insert("filename", name.to_string_lossy());
+        record.insert_os("filename", name);
     }
     for (shown, key, count) in fields {
         if shown {

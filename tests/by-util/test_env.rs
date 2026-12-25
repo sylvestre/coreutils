@@ -2774,3 +2774,20 @@ fn test_env_json_after_assignment() {
     lines.sort_unstable();
     assert_eq!(lines, ["--output-format=json", "LONE=1"]);
 }
+
+#[cfg(all(feature = "json", unix))]
+#[uutests::wasi_ignore(NonUtf8ArgsUnsupported)]
+#[test]
+fn test_env_json_non_utf8() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    new_ucmd!()
+        .args(&["--output-format=json", "-i"])
+        .arg(OsStr::from_bytes(b"V=a\xff"))
+        .succeeds()
+        .stdout_only(format!(
+            "[{{\"name\":\"V\",\"value\":\"a{}\",\"value_bytes\":\"61ff\"}}]\n",
+            char::REPLACEMENT_CHARACTER
+        ));
+}

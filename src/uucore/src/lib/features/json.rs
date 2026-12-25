@@ -7,6 +7,7 @@
 //! and a small JSON writer: the utilities only print JSON, so no parser.
 
 use std::borrow::Cow;
+use std::ffi::OsStr;
 use std::fmt::{self, Write as _};
 use std::io::{self, BufWriter, IsTerminal, StdoutLock, Write, stdout};
 use std::ops::Index;
@@ -44,11 +45,14 @@ pub fn print_json(value: &Value) -> io::Result<()> {
 
 /// Environment variables as a JSON array of `{"name", "value"}` records, the
 /// shape of jc's parser for both `env` and `printenv`.
-pub fn env_records<'a>(variables: impl IntoIterator<Item = (Cow<'a, str>, Cow<'a, str>)>) -> Value {
+pub fn env_records<'a>(variables: impl IntoIterator<Item = (&'a [u8], &'a [u8])>) -> Value {
     variables
         .into_iter()
         .map(|(name, value)| {
-            Value::object([("name", Value::from(name)), ("value", Value::from(value))])
+            let mut record = Map::new();
+            record.insert_bytes("name", name);
+            record.insert_bytes("value", value);
+            Value::Object(record)
         })
         .collect()
 }
@@ -124,6 +128,25 @@ impl Map {
 
     pub fn insert(&mut self, key: impl Into<Cow<'static, str>>, value: impl Into<Value>) {
         self.0.push((key.into(), value.into()));
+    }
+
+    /// Like [`Self::insert_bytes`]; on Windows the bytes are WTF-8.
+    pub fn insert_os(&mut self, key: &'static str, value: &OsStr) {
+        self.insert_bytes(key, value.as_encoded_bytes());
+    }
+
+    /// Inserts `value` as a string; if it is not UTF-8, also its hex bytes as `<key>_bytes`.
+    pub fn insert_bytes(&mut self, key: &'static str, value: &[u8]) {
+        if let Ok(text) = std::str::from_utf8(value) {
+            self.insert(key, text);
+        } else {
+            self.insert(key, String::from_utf8_lossy(value));
+            let hex = value.iter().fold(String::new(), |mut hex, b| {
+                let _ = write!(hex, "{b:02x}");
+                hex
+            });
+            self.insert(format!("{key}_bytes"), hex);
+        }
     }
 }
 
@@ -309,7 +332,7 @@ impl<K: Into<Cow<'static, str>>, V: Into<Value>> FromIterator<(K, V)> for Map {
 
 #[cfg(test)]
 mod tests {
-    use super::{Value, env_records};
+    use super::{Map, Value, env_records};
 
     #[test]
     fn test_render() {
@@ -332,10 +355,22 @@ mod tests {
 
     #[test]
     fn test_env_records() {
-        let records = env_records([("A".into(), "1".into()), ("B".into(), "".into())]);
+        let records = env_records([(&b"A"[..], &b"1"[..]), (b"B", b"")]);
         assert_eq!(
             records.render(None),
             r#"[{"name":"A","value":"1"},{"name":"B","value":""}]"#
+        );
+    }
+
+    #[test]
+    fn test_insert_bytes() {
+        let mut map = Map::new();
+        map.insert_bytes("valid", "é".as_bytes());
+        map.insert_bytes("invalid", b"a\xff\x80b");
+        let r = char::REPLACEMENT_CHARACTER;
+        assert_eq!(
+            Value::Object(map).render(None),
+            format!(r#"{{"valid":"é","invalid":"a{r}{r}b","invalid_bytes":"61ff8062"}}"#)
         );
     }
 }

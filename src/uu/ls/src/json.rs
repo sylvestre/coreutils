@@ -6,6 +6,7 @@
 //! `--output-format=json`: a record per listed entry, keyed like jc's `ls`
 //! parser. A long listing adds the fields `ls -l` prints.
 
+use std::ffi::OsString;
 use std::ops::RangeInclusive;
 #[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
@@ -46,7 +47,7 @@ struct JsonOutput {
     printer: ArrayPrinter,
     /// The directory being listed, once ls would print its header (`-R` or
     /// several operands), so its entries can be told apart.
-    parent: Option<String>,
+    parent: Option<OsString>,
     recent_time_range: RangeInclusive<SystemTime>,
     #[cfg(unix)]
     uid_cache: FxHashMap<u32, String>,
@@ -68,7 +69,7 @@ impl LsOutput for JsonOutput {
     }
 
     fn write_dir_header(&mut self, path_data: &PathData, _: &Config, _: bool) -> UResult<()> {
-        self.parent = Some(path_data.path().to_string_lossy().into_owned());
+        self.parent = Some(path_data.path().as_os_str().to_owned());
         Ok(())
     }
 
@@ -81,9 +82,9 @@ impl LsOutput for JsonOutput {
 impl JsonOutput {
     fn record(&mut self, entry: &PathData, config: &Config) -> UResult<Map> {
         let mut record = Map::new();
-        record.insert("filename", entry.display_name().to_string_lossy());
+        record.insert_os("filename", entry.display_name());
         if let Some(parent) = &self.parent {
-            record.insert("parent", parent.as_str());
+            record.insert_os("parent", parent);
         }
         // Only a long listing needs the metadata.
         let Some(md) = config.json_long.then(|| entry.metadata()).flatten() else {
@@ -92,7 +93,7 @@ impl JsonOutput {
         if md.file_type().is_symlink()
             && let Ok(target) = entry.path().read_link()
         {
-            record.insert("link_to", target.to_string_lossy());
+            record.insert_os("link_to", target.as_os_str());
         }
         record.insert("flags", display_permissions(md, true));
         #[cfg(unix)]

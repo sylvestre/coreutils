@@ -5,7 +5,7 @@
 
 //! `--output-format=json`: the printed fields, keyed like jc's `uname` parser.
 
-use uucore::json::Value;
+use uucore::json::{Map, Value};
 
 use crate::UNameOutput;
 
@@ -21,8 +21,11 @@ pub(crate) fn to_json(output: &UNameOutput) -> Value {
         ("hardware_platform", &output.hardware_platform),
         ("operating_system", &output.os),
     ];
-    let printed = fields
-        .into_iter()
-        .filter_map(|(key, value)| Some((key, value.as_ref()?.to_string_lossy())));
-    Value::Object(printed.collect())
+    let mut record = Map::new();
+    for (key, value) in fields {
+        if let Some(value) = value {
+            record.insert_os(key, value);
+        }
+    }
+    Value::Object(record)
 }

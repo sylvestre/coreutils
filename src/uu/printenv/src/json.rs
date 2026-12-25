@@ -29,7 +29,7 @@ pub(crate) fn print_variables(variables: &[OsString]) -> UResult<()> {
     };
     let records = found
         .iter()
-        .map(|(name, value)| (name.to_string_lossy(), value.to_string_lossy()));
+        .map(|(name, value)| (name.as_encoded_bytes(), value.as_encoded_bytes()));
     print_json(&env_records(records))?;
     if found.len() < variables.len() {
         Err(1.into())

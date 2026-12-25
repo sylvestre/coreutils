@@ -12,6 +12,10 @@ option that adds or removes a column adds or removes a key. Unlike the text,
 sizes are exact byte counts. The JSON is indented on a terminal and on one
 line otherwise.
 
+A value that is not valid UTF-8 is printed with U+FFFD, and its exact bytes
+are added in hexadecimal under the same key with `_bytes` appended:
+`{"filename":"caf�","filename_bytes":"636166e9"}`.
+
 ## `cksum`
 
 An array with one object per file: `filename` and `hash`, or for the CRC,
